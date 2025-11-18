@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>SAKALA POS — Sistema</title>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#eef2f6; --card:#ffffff; --accent:#1d4ed8; --accent-2:#3b82f6;
+  --text:#0b132b; --muted:#6b7280; --danger:#dc2626; --success:#16a34a;
+  --radius:12px; --shadow:0 8px 30px rgba(0,0,0,0.10);
+}
+*{box-sizing:border-box;font-family:"Poppins",sans-serif}
+body{margin:0;background:var(--bg);color:var(--text);-webkit-font-smoothing:antialiased}
+.app{display:flex;min-height:100vh;gap:20px;padding:18px}
+
+/* SIDEBAR */
+.sidebar{width:260px;background:linear-gradient(180deg,var(--card),#fbfdff);border-radius:12px;padding:18px;box-shadow:var(--shadow)}
+.brand{display:flex;gap:12px;align-items:center}
+.brand h2{margin:0;font-size:20px}
+.nav{margin-top:16px;display:flex;flex-direction:column;gap:6px}
+.nav a{padding:10px;border-radius:10px;text-decoration:none;color:var(--text);cursor:pointer;font-weight:500}
+.nav a.active{background:var(--accent);color:#fff}
+
+/* MAIN */
+.main{flex:1;display:flex;flex-direction:column;gap:16px}
+.topbar{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;background:var(--card);border-radius:12px;box-shadow:var(--shadow)}
+.search input{padding:8px 12px;border-radius:10px;border:1px solid #e6eefc;width:420px;max-width:60vw}
+
+/* GRID */
+.grid{display:grid;grid-template-columns:repeat(12,1fr);gap:16px}
+.card{background:var(--card);padding:16px;border-radius:12px;box-shadow:var(--shadow)}
+.col-4{grid-column:span 4}
+.col-8{grid-column:span 8}
+.col-12{grid-column:span 12}
+
+/* TABLES */
+table{width:100%;border-collapse:collapse}
+th,td{padding:10px;border-bottom:1px solid #eef2f7;text-align:left}
+th{color:var(--muted);font-weight:600}
+
+/* BUTTONS */
+.btn{padding:8px 12px;border-radius:10px;border:0;cursor:pointer;font-weight:600}
+.btn.primary{background:var(--accent);color:white}
+.btn.ghost{background:white;border:1px solid #dbe8ff;color:var(--accent)}
+.btn.danger{background:var(--danger);color:white}
+
+/* MODALS */
+.modal-backdrop{position:fixed;inset:0;background:rgba(2,6,23,0.45);display:none;align-items:center;justify-content:center;padding:20px;z-index:9999}
+.modal{width:100%;max-width:760px;background:var(--card);padding:18px;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,0.2)}
+
+/* small forms */
+.input{width:100%;padding:10px;border-radius:8px;border:1px solid #e6eefc;margin-top:6px}
+
+/* responsive */
+@media (max-width:920px){
+  .app{flex-direction:column;padding:12px}
+  .sidebar{width:100%}
+  .grid{grid-template-columns:repeat(6,1fr)}
+  .col-4{grid-column:span 6}.col-8{grid-column:span 6}
+}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <!-- SIDEBAR -->
+  <aside class="sidebar" aria-label="Barra lateral">
+    <div class="brand">
+      <svg width="44" height="44" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="3" fill="#1d4ed8" opacity="0.12"/><path d="M7 10h10M7 13h10" stroke="#1d4ed8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <div>
+        <h2>SAKALA POS</h2>
+        <div style="font-size:12px;color:var(--muted)">Elotito Regio</div>
+      </div>
+    </div>
+
+    <nav class="nav" id="mainNav" aria-label="Navegación">
+      <a data-target="dashboard" class="active">🏠 Dashboard</a>
+      <a data-target="clientes" class="admin-only">👥 Clientes</a>
+      <a data-target="paquetes">📦 Paquetes</a>
+      <a data-target="eventos">📅 Eventos</a>
+      <a data-target="ventas" class="admin-only">🧾 Ventas</a>
+    </nav>
+
+    <div style="margin-top:18px">
+      <div style="font-weight:700">Modo: <span id="modeBadge">Externo</span></div>
+      <div style="font-size:12px;color:var(--muted)">Solo admin puede modificar paquetes y clientes</div>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <main class="main">
+    <div class="topbar">
+      <div style="display:flex;gap:12px;align-items:center">
+        <div class="search"><input id="globalSearch" placeholder="Buscar..." oninput="onSearch()"></div>
+        <button class="btn ghost" onclick="exportData()">Exportar</button>
+      </div>
+
+      <!-- Único botón admin -->
+      <button id="btnAdmin" class="btn primary" onclick="toggleAdmin()">🔒 Administrador</button>
+    </div>
+
+    <!-- Dashboard grid -->
+    <div class="grid">
+      <div class="card col-4">
+        <div style="font-size:13px;color:var(--muted)">Bienvenido</div>
+        <div style="font-weight:800;font-size:18px;margin-top:6px">Panel SAKALA</div>
+
+        <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:12px">
+          <div style="background:#fbfdff;padding:10px;border-radius:10px">
+            <div style="font-size:13px;color:var(--muted)">Clientes</div>
+            <div id="metricClientes" style="font-weight:700;font-size:18px">0</div>
+          </div>
+          <div style="background:#fbfdff;padding:10px;border-radius:10px">
+            <div style="font-size:13px;color:var(--muted)">Paquetes</div>
+            <div id="metricPaquetes" style="font-weight:700;font-size:18px">0</div>
+          </div>
+          <div style="background:#fbfdff;padding:10px;border-radius:10px">
+            <div style="font-size:13px;color:var(--muted)">Eventos</div>
+            <div id="metricEventos" style="font-weight:700;font-size:18px">0</div>
+          </div>
+          <div style="background:#fbfdff;padding:10px;border-radius:10px">
+            <div style="font-size:13px;color:var(--muted)">Ingresos</div>
+            <div id="metricIngresos" style="font-weight:700;font-size:18px">$0</div>
+          </div>
+        </div>
+
+        <div style="margin-top:12px;display:flex;flex-direction:column;gap:8px">
+          <button class="btn ghost" onclick="openModal('modalCreateEvento')">Agendar Evento</button>
+          <button class="btn ghost admin-only" onclick="openModal('modalCreateCliente')">+ Nuevo Cliente</button>
+          <button class="btn ghost admin-only" onclick="openModal('modalCreatePaquete')">+ Nuevo Paquete</button>
+        </div>
+
+      </div>
+
+      <div class="card col-8">
+        <h3 style="margin:0 0 8px 0">Últimos eventos</h3>
+        <table id="tblEventos">
+          <thead><tr><th>ID</th><th>Cliente</th><th>Fecha</th><th>Lugar</th><th>Total</th><th>Acciones</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <div class="card col-8">
+        <h3 style="margin:0 0 8px 0">Paquetes</h3>
+        <table id="tblPaquetes">
+          <thead><tr><th>ID</th><th>Nombre</th><th>Precio</th><th>Acciones</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <div class="card col-4">
+        <h3 style="margin:0 0 8px 0">Clientes</h3>
+        <table id="tblClientes">
+          <thead><tr><th>ID</th><th>Nombre</th><th>Acciones</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- MODALES -->
+<div id="modalBackdrop" class="modal-backdrop" role="dialog" aria-hidden="true">
+
+  <!-- ADMIN PASSWORD -->
+  <div id="modalAdmin" class="modal" style="display:none">
+    <h3>🔒 Acceso administrador</h3>
+    <p style="color:var(--muted)">Introduce la contraseña para activar modo administrador.</p>
+    <input id="adminPass" class="input" type="password" placeholder="Contraseña">
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+      <button class="btn ghost" onclick="closeModal()">Cancelar</button>
+      <button class="btn primary" onclick="validateAdmin()">Entrar</button>
+    </div>
+  </div>
+
+  <!-- CREAR CLIENTE -->
+  <div id="modalCreateCliente" class="modal" style="display:none">
+    <h3>👤 Nuevo cliente</h3>
+    <label>Nombre</label><input id="cli_nombre" class="input">
+    <label>Teléfono</label><input id="cli_tel" class="input">
+    <label>Email</label><input id="cli_email" class="input">
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+      <button class="btn ghost" onclick="closeModal()">Cancelar</button>
+      <button class="btn primary" onclick="saveCliente()">Guardar</button>
+    </div>
+  </div>
+
+  <!-- VER CLIENTE -->
+  <div id="modalViewClient" class="modal" style="display:none">
+    <h3 id="viewClientTitle">Cliente</h3>
+    <div id="viewClientBody" style="margin-top:10px;color:var(--text);white-space:pre-wrap"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+      <button class="btn ghost" onclick="closeModal()">Cerrar</button>
+    </div>
+  </div>
+
+  <!-- CREAR PAQUETE -->
+  <div id="modalCreatePaquete" class="modal" style="display:none">
+    <h3>📦 Nuevo paquete</h3>
+    <label>Nombre</label><input id="paq_nombre" class="input">
+    <label>Precio</label><input id="paq_precio" class="input" type="number">
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+      <button class="btn ghost" onclick="closeModal()">Cancelar</button>
+      <button class="btn primary" onclick="savePaquete()">Guardar</button>
+    </div>
+  </div>
+
+  <!-- EDITAR PAQUETE -->
+  <div id="modalEditPaquete" class="modal" style="display:none">
+    <h3>✏ Editar paquete</h3>
+    <input id="edit_paq_id" type="hidden">
+    <label>Nombre</label><input id="edit_paq_nombre" class="input">
+    <label>Precio</label><input id="edit_paq_precio" class="input" type="number">
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+      <button class="btn ghost" onclick="closeModal()">Cancelar</button>
+      <button class="btn primary" onclick="updatePaquete()">Actualizar</button>
+    </div>
+  </div>
+
+  <!-- CREAR / AGREGAR EVENTO (multipaquetes) -->
+  <div id="modalCreateEvento" class="modal" style="display:none;max-width:900px">
+    <h3>📅 Agendar / Crear evento</h3>
+
+    <!-- Admin can pick existing client; external will fill name/phone/email dynamically -->
+    <div id="evt_admin_block">
+      <label>Cliente</label>
+      <select id="evt_cliente" class="input"></select>
+    </div>
+
+    <div id="evt_external_block" style="display:none"></div>
+
+    <label>Fecha</label><input id="evt_fecha" class="input" type="date">
+    <label>Hora</label><input id="evt_hora" class="input" type="time">
+    <label>Lugar</label><input id="evt_lugar" class="input">
+
+    <div style="margin-top:10px;display:flex;gap:8px;align-items:center">
+      <select id="evt_sel_paquete" class="input" style="flex:1"></select>
+      <input id="evt_sel_qty" type="number" min="1" value="1" class="input" style="width:100px">
+      <button class="btn ghost" onclick="addPackageToEvent()">Agregar</button>
+    </div>
+
+    <div style="margin-top:12px">
+      <h4 style="margin:6px 0">Paquetes en el evento</h4>
+      <table id="evt_table" style="width:100%">
+        <thead><tr><th>Paquete</th><th>Cantidad</th><th>Precio unit.</th><th>Subtotal</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <div style="display:flex;justify-content:flex-end;margin-top:8px;font-weight:700">Total: $<span id="evt_total">0.00</span></div>
+    </div>
+
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">
+      <button class="btn ghost" onclick="closeModal()">Cancelar</button>
+      <button class="btn primary" onclick="saveEvento()">Guardar Evento</button>
+    </div>
+  </div>
+
+  <!-- VER EVENTO -->
+  <div id="modalViewEvento" class="modal" style="display:none">
+    <h3 id="viewEvtTitle">Evento</h3>
+    <pre id="viewEvtBody" style="white-space:pre-wrap"></pre>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+      <button class="btn ghost" onclick="closeModal()">Cerrar</button>
+      <button class="btn primary" onclick="imprimirContrato(currentViewEventId)">Imprimir contrato</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+/* =========================
+   Estado y almacenamiento
+   ========================= */
+const STORAGE_KEY = 'sakala_pos_custom_v1';
+const ADMIN_PASS = '1234'; // cambia si quieres
+let DB = {clientes:[],paquetes:[],eventos:[]};
+let adminMode = false;
+let currentViewEventId = null;
+let evt_package_list = []; // temporal para evento
+
+/* --------- Carga / Seed --------- */
+function loadData(){
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if(!raw){ seedDemo(); saveData(); } else {
+    try{ DB = JSON.parse(raw); } catch(e){ seedDemo(); saveData(); }
+  }
+}
+function saveData(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(DB)); }
+function seedDemo(){
+  DB = {
+    clientes: [
+      {id:1,nombre:'Luis Santiago',telefono:'8120145212',email:'santiago@ej.com',direccion:'Borneo 331'},
+      {id:2,nombre:'María López',telefono:'818001122',email:'maria@ej.com',direccion:'Av. Central 45'}
+    ],
+    paquetes: [
+      {id:1,nombre:'Elote Clásico',precio:25},
+      {id:2,nombre:'Tostilocos',precio:60},
+      {id:3,nombre:'Esquite Premium',precio:45}
+    ],
+    eventos: [
+      {id:1,id_cliente:1,fecha:'2025-12-01',hora:'18:00',lugar:'Quinta Alicia',adelanto:200,total:800,paquetes:[{id_paquete:1,cantidad:10}]}
+    ]
+  };
+}
+
+/* --------- Inicialización UI --------- */
+function initApp(){
+  loadData();
+  bindNav();
+  adminMode = localStorage.getItem('sakala_admin_mode') === 'true';
+  updateAdminUI();
+  renderAll();
+}
+window.addEventListener('load', initApp);
+
+/* --------- NAV binding --------- */
+function bindNav(){
+  document.querySelectorAll('#mainNav a').forEach(a=>{
+    a.addEventListener('click', ()=>{ const t=a.dataset.target; showSection(t); });
+  });
+  // default section already active
+}
+
+/* --------- Show section --------- */
+function showSection(target){
+  // our layout uses the cards; to keep simple, just highlight nav
+  document.querySelectorAll('#mainNav a').forEach(a=>a.classList.remove('active'));
+  const el = [...document.querySelectorAll('#mainNav a')].find(x=>x.dataset.target===target);
+  if(el) el.classList.add('active');
+  // no need to swap DOM sections as everything visible — you can extend later
+}
+
+/* --------- Modales --------- */
+function openModal(id){
+  document.getElementById('modalBackdrop').style.display = 'flex';
+  document.getElementById('modalBackdrop').querySelectorAll('.modal').forEach(m=>m.style.display='none');
+  const m = document.getElementById(id); if(m) m.style.display='block';
+}
+function closeModal(){
+  document.getElementById('modalBackdrop').style.display = 'none';
+  // clean event temp list
+  evt_package_list = [];
+  updateEvtTable();
+}
+
+/* --------- Admin toggle --------- */
+function toggleAdmin(){
+  if(!adminMode){
+    // open admin password modal
+    openModal('modalAdmin');
+    return;
+  }
+  adminMode = false;
+  localStorage.setItem('sakala_admin_mode','false');
+  updateAdminUI();
+  renderAll();
+  alert('Modo administrador desactivado');
+}
+function validateAdmin(){
+  const p = (document.getElementById('adminPass')||{value:''}).value;
+  if(p === ADMIN_PASS){
+    adminMode = true;
+    localStorage.setItem('sakala_admin_mode','true');
+    closeModal();
+    updateAdminUI();
+    renderAll();
+    alert('Modo administrador ACTIVADO');
+  } else alert('Contraseña incorrecta');
+}
+function updateAdminUI(){
+  document.getElementById('modeBadge').innerText = adminMode ? 'Administrador' : 'Externo';
+  document.querySelectorAll('.admin-only').forEach(el=> el.style.display = adminMode ? '' : 'none');
+  document.getElementById('btnAdmin').innerText = adminMode ? '🔒 Admin (ON)' : '🔒 Administrador';
+  // prepare event blocks visibility
+  document.getElementById('evt_admin_block').style.display = adminMode ? '' : 'none';
+  document.getElementById('evt_external_block').style.display = adminMode ? 'none' : '';
+  // if external block, we will create fields when opening event modal
+}
+
+/* --------- Renders generales --------- */
+function renderAll(){
+  renderMetrics();
+  renderClientes();
+  renderPaquetes();
+  renderEventos();
+  populateEventSelects();
+}
+
+function renderMetrics(){
+  document.getElementById('metricClientes').innerText = DB.clientes.length;
+  document.getElementById('metricPaquetes').innerText = DB.paquetes.length;
+  document.getElementById('metricEventos').innerText = DB.eventos.length;
+  const ingresos = DB.eventos.reduce((s,e)=> s + (parseFloat(e.total)||0), 0);
+  document.getElementById('metricIngresos').innerText = '$' + ingresos.toFixed(2);
+}
+
+/* --------- Clientes --------- */
+function renderClientes(){
+  const tbody = document.querySelector('#tblClientes tbody');
+  tbody.innerHTML = '';
+  DB.clientes.forEach(c=>{
+    const tr = document.createElement('tr');
+    const actions = adminMode
+      ? `<button class="btn ghost" onclick="editCliente(${c.id})">Editar</button> <button class="btn danger" onclick="delCliente(${c.id})">Eliminar</button>`
+      : `<button class="btn ghost" onclick="viewCliente(${c.id})">Ver</button>`;
+    tr.innerHTML = `<td>${c.id}</td><td>${c.nombre}</td><td>${actions}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+function saveCliente(){
+  if(!adminMode){ alert('Sólo admin puede crear clientes'); return; }
+  const nombre = (document.getElementById('cli_nombre')||{value:''}).value.trim();
+  if(!nombre) return alert('Nombre requerido');
+  const tel = (document.getElementById('cli_tel')||{value:''}).value.trim();
+  const email = (document.getElementById('cli_email')||{value:''}).value.trim();
+  const id = nextId(DB.clientes);
+  DB.clientes.push({id,nombre,telefono:tel,email,direccion:''});
+  saveData(); closeModal(); renderAll(); alert('Cliente creado');
+}
+function editCliente(id){
+  if(!adminMode){ alert('Sólo admin puede editar'); return; }
+  const c = DB.clientes.find(x=>x.id===id); if(!c) return alert('No encontrado');
+  openModal('modalCreateCliente');
+  document.getElementById('cli_nombre').value = c.nombre;
+  document.getElementById('cli_tel').value = c.telefono||'';
+  document.getElementById('cli_email').value = c.email||'';
+  // Delete original so save creates new one (simple approach) or you can implement update modal
+  delCliente(id);
+}
+function delCliente(id){
+  if(!adminMode){ alert('Sólo admin puede eliminar'); return; }
+  if(!confirm('¿Borrar cliente?')) return;
+  DB.clientes = DB.clientes.filter(c=>c.id!==id);
+  DB.eventos = DB.eventos.filter(ev=>ev.id_cliente!==id);
+  saveData(); renderAll();
+}
+function viewCliente(id){
+  const c = DB.clientes.find(x=>x.id===id); if(!c) return alert('No encontrado');
+  // events of client
+  const eventos = DB.eventos.filter(ev=>ev.id_cliente===id);
+  let txt = `ID: ${c.id}\nNombre: ${c.nombre}\nTeléfono: ${c.telefono||'-'}\nEmail: ${c.email||'-'}\nDirección: ${c.direccion||'-'}\n\nEventos asociados:\n`;
+  if(eventos.length===0) txt += '—\n';
+  eventos.forEach(ev=>{
+    txt += `#${ev.id} — ${ev.fecha} ${ev.hora||''} — ${ev.lugar||''} — $${(parseFloat(ev.total)||0).toFixed(2)}\n`;
+  });
+  openModal('modalViewClient');
+  document.getElementById('viewClientTitle').innerText = `Cliente: ${c.nombre}`;
+  document.getElementById('viewClientBody').innerText = txt;
+}
+
+/* --------- Paquetes --------- */
+function renderPaquetes(){
+  const tbody = document.querySelector('#tblPaquetes tbody');
+  tbody.innerHTML = '';
+  DB.paquetes.forEach(p=>{
+    const actions = adminMode
+      ? `<button class="btn ghost" onclick="openEditPaquete(${p.id})">Editar</button> <button class="btn danger" onclick="delPaquete(${p.id})">Eliminar</button>`
+      : `<button class="btn ghost" onclick="viewPaquete(${p.id})">Ver</button>`;
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${p.id}</td><td>${p.nombre}</td><td>$${parseFloat(p.precio).toFixed(2)}</td><td>${actions}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+function savePaquete(){
+  if(!adminMode){ alert('Sólo admin puede crear paquetes'); return; }
+  const nombre = (document.getElementById('paq_nombre')||{value:''}).value.trim();
+  const precio = parseFloat((document.getElementById('paq_precio')||{value:0}).value) || 0;
+  if(!nombre) return alert('Nombre requerido');
+  DB.paquetes.push({id: nextId(DB.paquetes), nombre, precio});
+  saveData(); closeModal(); renderAll(); alert('Paquete creado');
+}
+function openEditPaquete(id){
+  const p = DB.paquetes.find(x=>x.id===id); if(!p) return;
+  document.getElementById('edit_paq_id').value = p.id;
+  document.getElementById('edit_paq_nombre').value = p.nombre;
+  document.getElementById('edit_paq_precio').value = p.precio;
+  openModal('modalEditPaquete');
+}
+function updatePaquete(){
+  if(!adminMode){ alert('Sólo admin puede editar'); return; }
+  const id = parseInt(document.getElementById('edit_paq_id').value);
+  const p = DB.paquetes.find(x=>x.id===id); if(!p) return;
+  p.nombre = (document.getElementById('edit_paq_nombre')||{value:''}).value.trim();
+  p.precio = parseFloat((document.getElementById('edit_paq_precio')||{value:0}).value) || 0;
+  saveData(); closeModal(); renderAll(); alert('Paquete actualizado');
+}
+function delPaquete(id){
+  if(!adminMode){ alert('Sólo admin puede eliminar'); return; }
+  if(!confirm('¿Eliminar paquete?')) return;
+  DB.paquetes = DB.paquetes.filter(p=>p.id!==id);
+  // remove package references from events (optional)
+  DB.eventos.forEach(ev=>{
+    ev.paquetes = (ev.paquetes||[]).filter(pk=>pk.id_paquete!==id);
+  });
+  saveData(); renderAll();
+}
+function viewPaquete(id){
+  const p = DB.paquetes.find(x=>x.id===id); if(!p) return alert('No encontrado');
+  openModal('modalViewClient'); // reuse modal to show info quickly
+  document.getElementById('viewClientTitle').innerText = `Paquete: ${p.nombre}`;
+  document.getElementById('viewClientBody').innerText = `Precio: $${parseFloat(p.precio).toFixed(2)}\nDescripción: ${p.descripcion||'-'}`;
+}
+
+/* --------- Eventos (multi-paquetes) --------- */
+function renderEventos(){
+  const tbody = document.querySelector('#tblEventos tbody');
+  tbody.innerHTML = '';
+  DB.eventos.forEach(e=>{
+    const cliente = DB.clientes.find(c=>c.id===e.id_cliente) || {nombre:'(sin cliente)'};
+    const btnContrato = `<button class="btn primary" onclick="imprimirContrato(${e.id})">Contrato</button>`;
+    const actions = `${btnContrato} <button class="btn ghost" onclick="viewEvento(${e.id})">Ver</button>` + (adminMode ? ` <button class="btn danger" onclick="delEvento(${e.id})">Eliminar</button>` : '');
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${e.id}</td><td>${cliente.nombre}</td><td>${e.fecha}</td><td>${e.lugar||''}</td><td>$${(parseFloat(e.total)||0).toFixed(2)}</td><td>${actions}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+function addPackageToEvent(){
+  const selId = parseInt((document.getElementById('evt_sel_paquete')||{value:''}).value);
+  const qty = parseInt((document.getElementById('evt_sel_qty')||{value:1}).value) || 1;
+  if(!selId) return alert('Selecciona paquete');
+  const pkg = DB.paquetes.find(p=>p.id===selId);
+  if(!pkg) return alert('Paquete no encontrado');
+  // if already exists, increment qty
+  const found = evt_package_list.find(x=>x.id_paquete===selId);
+  if(found){ found.cantidad += qty; } else { evt_package_list.push({id_paquete:selId,cantidad:qty}); }
+  updateEvtTable();
+}
+function updateEvtTable(){
+  const tbody = document.querySelector('#evt_table tbody');
+  tbody.innerHTML = '';
+  let total = 0;
+  evt_package_list.forEach((it, idx)=>{
+    const p = DB.paquetes.find(x=>x.id===it.id_paquete) || {nombre:'?',precio:0};
+    const subtotal = (parseFloat(p.precio)||0) * (it.cantidad||1);
+    total += subtotal;
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${p.nombre}</td><td>${it.cantidad}</td><td>$${parseFloat(p.precio).toFixed(2)}</td><td>$${subtotal.toFixed(2)}</td><td><button class="btn ghost" onclick="removePackageFromEvt(${idx})">Quitar</button></td>`;
+    tbody.appendChild(tr);
+  });
+  document.getElementById('evt_total').innerText = total.toFixed(2);
+}
+
+function removePackageFromEvt(index){
+  evt_package_list.splice(index,1);
+  updateEvtTable();
+}
+
+function populateEventSelects(){
+  const sel = document.getElementById('evt_sel_paquete');
+  sel.innerHTML = '<option value="">Seleccionar paquete...</option>';
+  DB.paquetes.forEach(p=>{ const o=document.createElement('option'); o.value=p.id; o.textContent = `${p.nombre} ($${parseFloat(p.precio).toFixed(2)})`; sel.appendChild(o); });
+
+  // clients select
+  const selC = document.getElementById('evt_cliente');
+  selC.innerHTML = '';
+  DB.clientes.forEach(c=>{ const o=document.createElement('option'); o.value=c.id; o.textContent = `${c.id} - ${c.nombre}`; selC.appendChild(o); });
+}
+
+function saveEvento(){
+  // handle external vs admin
+  let id_cliente;
+  if(adminMode){
+    id_cliente = parseInt((document.getElementById('evt_cliente')||{value:''}).value);
+    if(!id_cliente) return alert('Selecciona cliente válido');
+  } else {
+    // create client from dynamic fields
+    const name = (document.getElementById('me_clientename')||{value:''}).value.trim();
+    if(!name) return alert('Tu nombre es requerido para agendar');
+    const tel = (document.getElementById('me_clientetel')||{value:''}).value.trim();
+    const email = (document.getElementById('me_clienteemail')||{value:''}).value.trim();
+    id_cliente = nextId(DB.clientes);
+    DB.clientes.push({id:id_cliente,nombre:name,telefono:tel,email:email,direccion:''});
+  }
+
+  const fecha = (document.getElementById('evt_fecha')||{value:''}).value;
+  if(!fecha) return alert('Selecciona fecha');
+  const hora = (document.getElementById('evt_hora')||{value:''}).value;
+  const lugar = (document.getElementById('evt_lugar')||{value:''}).value;
+  const total = parseFloat((document.getElementById('evt_total')||{innerText:'0'}).innerText) || 0;
+
+  const evt = { id: nextId(DB.eventos), id_cliente, fecha, hora, lugar, adelanto:0, total, paquetes: JSON.parse(JSON.stringify(evt_package_list)) };
+  DB.eventos.push(evt);
+  saveData(); closeModal(); renderAll(); alert('Evento guardado');
+}
+
+/* --------- Ver / Imprimir Evento (contrato) --------- */
+function viewEvento(id){
+  const e = DB.eventos.find(x=>x.id===id); if(!e) return alert('No encontrado');
+  currentViewEventId = id;
+  const cliente = DB.clientes.find(c=>c.id===e.id_cliente) || {nombre:'(sin cliente)'};
+  let txt = `Evento #${e.id}\nCliente: ${cliente.nombre}\nFecha: ${e.fecha} ${e.hora||''}\nLugar: ${e.lugar}\n\nPaquetes:\n`;
+  (e.paquetes||[]).forEach(pk=>{
+    const p = DB.paquetes.find(x=>x.id===pk.id_paquete) || {nombre:'?'};
+    txt += `- ${p.nombre} x${pk.cantidad}\n`;
+  });
+  txt += `\nTotal: $${(parseFloat(e.total)||0).toFixed(2)}`;
+  openModal('modalViewEvento');
+  document.getElementById('viewEvtTitle').innerText = `Evento #${e.id}`;
+  document.getElementById('viewEvtBody').innerText = txt;
+}
+
+/* Contrato con diseño y botón imprimir */
+function imprimirContrato(id){
+  const e = DB.eventos.find(x=>x.id===id);
+  if(!e) return alert('Evento no encontrado');
+  const c = DB.clientes.find(x=>x.id===e.id_cliente) || {};
+  const folio = 'SAK-' + String(e.id).padStart(5,'0');
+  let rows = '';
+  (e.paquetes||[]).forEach(pk=>{
+    const p = DB.paquetes.find(x=>x.id===pk.id_paquete) || {nombre:'?',precio:0};
+    rows += `<tr><td style="padding:8px;border:1px solid #ddd">${p.nombre}</td><td style="padding:8px;border:1px solid #ddd;text-align:center">${pk.cantidad}</td><td style="padding:8px;border:1px solid #ddd;text-align:right">$${parseFloat(p.precio).toFixed(2)}</td><td style="padding:8px;border:1px solid #ddd;text-align:right">$${(parseFloat(p.precio)*pk.cantidad).toFixed(2)}</td></tr>`;
+  });
+  const html = `
+  <html><head>
+    <meta charset="utf-8">
+    <title>Contrato #${folio}</title>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap" rel="stylesheet">
+    <style>
+      body{font-family:'Poppins',sans-serif;margin:0;background:#f3f6fb;padding:30px}
+      .box{max-width:800px;margin:auto;background:white;padding:28px;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,0.12);border-top:6px solid var(--accent)}
+      h1{margin:0;font-size:20px}
+      .meta{display:flex;justify-content:space-between;margin-top:8px;color:#374151}
+      table{width:100%;border-collapse:collapse;margin-top:12px}
+      th,td{padding:8px;border:1px solid #e6e9f2}
+      .tot{text-align:right;font-weight:700;margin-top:12px}
+      .sig{display:flex;justify-content:space-between;margin-top:32px}
+      .sig .boxsig{width:45%;text-align:center}
+      .printbtn{display:inline-block;margin-top:18px;padding:10px 14px;background:#1d4ed8;color:white;border-radius:8px;border:0;cursor:pointer}
+    </style>
+  </head>
+  <body>
+    <div class="box">
+      <img src="https://cdn-icons-png.flaticon.com/512/305/305052.png" style="width:72px;display:block;margin:auto">
+      <h1 style="text-align:center;margin-top:8px">CONTRATO DE SERVICIOS — SAKALA POS</h1>
+      <div class="meta">
+        <div>Folio: <strong>${folio}</strong></div>
+        <div>Fecha emisión: <strong>${new Date().toLocaleDateString()}</strong></div>
+      </div>
+
+      <h3 style="margin-top:18px">Cliente</h3>
+      <div>${c.nombre || '(sin cliente)'} — ${c.telefono || ''} — ${c.email || ''}</div>
+
+      <h3 style="margin-top:12px">Evento</h3>
+      <div>Fecha: ${e.fecha} ${e.hora||''}</div>
+      <div>Lugar: ${e.lugar || ''}</div>
+
+      <h3 style="margin-top:12px">Paquetes</h3>
+      <table>
+        <thead><tr><th>Paquete</th><th style="text-align:center">Cantidad</th><th style="text-align:right">Precio unit.</th><th style="text-align:right">Subtotal</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+
+      <div class="tot">TOTAL: $${(parseFloat(e.total)||0).toFixed(2)}</div>
+
+      <div style="margin-top:14px;color:#374151">
+        <b>Condiciones:</b>
+        <p style="margin:6px 0">• Pago y confirmación según políticas. • Cambios con 72h de anticipación. • SAKALA POS se compromete con puntualidad y calidad.</p>
+      </div>
+
+      <div class="sig">
+        <div class="boxsig">Firma cliente<br><br>_________________________</div>
+        <div class="boxsig">Firma SAKALA POS<br><br>_________________________</div>
+      </div>
+
+      <div style="text-align:center">
+        <button class="printbtn" onclick="window.print()">Imprimir / Guardar PDF</button>
+      </div>
+    </div>
+  </body></html>
+  `;
+  const w = window.open('', '_blank');
+  w.document.write(html);
+  w.document.close();
+}
+
+/* --------- Utilities --------- */
+function nextId(arr){ return arr.length ? Math.max(...arr.map(x=>x.id)) + 1 : 1; }
+
+/* --------- Search / Export / Clear --------- */
+function onSearch(){
+  const q = (document.getElementById('globalSearch')||{value:''}).value.toLowerCase().trim();
+  if(!q){ renderAll(); return; }
+  // filter tables: basic behavior
+  document.querySelector('#tblClientes tbody').innerHTML = '';
+  DB.clientes.filter(c=> (c.nombre||'').toLowerCase().includes(q) || (c.email||'').toLowerCase().includes(q)).forEach(c=>{
+    const tr=document.createElement('tr'); tr.innerHTML=`<td>${c.id}</td><td>${c.nombre}</td><td><button class="btn ghost" onclick="viewCliente(${c.id})">Ver</button></td>`; document.querySelector('#tblClientes tbody').appendChild(tr);
+  });
+
+  document.querySelector('#tblPaquetes tbody').innerHTML = '';
+  DB.paquetes.filter(p=> (p.nombre||'').toLowerCase().includes(q)).forEach(p=>{
+    const tr=document.createElement('tr'); tr.innerHTML=`<td>${p.id}</td><td>${p.nombre}</td><td>$${p.precio}</td><td><button class="btn ghost" onclick="viewPaquete(${p.id})">Ver</button></td>`; document.querySelector('#tblPaquetes tbody').appendChild(tr);
+  });
+
+  document.querySelector('#tblEventos tbody').innerHTML = '';
+  DB.eventos.filter(e=> (e.fecha||'').includes(q) || (e.lugar||'').toLowerCase().includes(q)).forEach(e=>{
+    const cliente = DB.clientes.find(c=>c.id===e.id_cliente) || {nombre:'(sin cliente)'};
+    const tr=document.createElement('tr'); tr.innerHTML=`<td>${e.id}</td><td>${cliente.nombre}</td><td>${e.fecha}</td><td>${e.lugar}</td><td>$${e.total}</td><td><button class="btn ghost" onclick="viewEvento(${e.id})">Ver</button></td>`; document.querySelector('#tblEventos tbody').appendChild(tr);
+  });
+}
+
+function exportData(){
+  const blob = new Blob([JSON.stringify(DB,null,2)], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href=url; a.download='sakala_export.json'; a.click(); URL.revokeObjectURL(url);
+}
+
+function clearStorage(){
+  if(!confirm('¿Reiniciar datos demo?')) return;
+  localStorage.removeItem(STORAGE_KEY);
+  seedDemo(); saveData(); adminMode=false; localStorage.setItem('sakala_admin_mode','false'); updateAdminUI(); renderAll();
+}
+
+/* --------- helpers for open modals with prepared fields ---------- */
+function openModalCreateEvento(){
+  openModal('modalCreateEvento');
+  prepareEventModal();
+}
+function prepareEventModal(){
+  // reset temp list
+  evt_package_list = [];
+  updateEvtTable();
+  populateEventSelects();
+  // admin/external block
+  if(!adminMode){
+    const ext = document.getElementById('evt_external_block');
+    ext.innerHTML = `<label>Tu nombre</label><input id="me_clientename" class="input">
+                     <label>Tu teléfono</label><input id="me_clientetel" class="input">
+                     <label>Tu email</label><input id="me_clienteemail" class="input">`;
+  } else {
+    document.getElementById('evt_external_block').innerHTML = '';
+  }
+}
+
+/* --------- Delete event --------- */
+function delEvento(id){
+  if(!adminMode){ alert('Sólo admin puede eliminar eventos'); return; }
+  if(!confirm('¿Eliminar evento?')) return;
+  DB.eventos = DB.eventos.filter(e=>e.id!==id); saveData(); renderAll(); alert('Evento eliminado');
+}
+
+/* --------- init populate selects & render at start --------- */
+function populateEventSelects(){
+  const sel = document.getElementById('evt_sel_paquete');
+  sel.innerHTML = '<option value="">Seleccionar paquete...</option>';
+  DB.paquetes.forEach(p=>{ const o = document.createElement('option'); o.value = p.id; o.textContent = `${p.nombre} ($${parseFloat(p.precio).toFixed(2)})`; sel.appendChild(o); });
+  const selc = document.getElementById('evt_cliente');
+  selc.innerHTML = '';
+  DB.clientes.forEach(c=>{ const o = document.createElement('option'); o.value=c.id; o.textContent = `${c.id} - ${c.nombre}`; selc.appendChild(o); });
+}
+
+/* expose some handy functions to onclick in markup */
+window.openModal = openModal;
+window.closeModal = closeModal;
+window.toggleAdmin = toggleAdmin;
+window.validateAdmin = validateAdmin;
+window.saveCliente = saveCliente;
+window.savePaquete = savePaquete;
+window.saveEvento = saveEvento;
+window.openEditPaquete = openEditPaquete;
+window.updatePaquete = updatePaquete;
+window.delPaquete = delPaquete;
+window.delCliente = delCliente;
+window.viewCliente = viewCliente;
+window.viewPaquete = viewPaquete;
+window.viewEvento = viewEvento;
+window.imprimirContrato = imprimirContrato;
+window.openModalCreateEvento = openModalCreateEvento;
+window.addPackageToEvent = addPackageToEvent;
+window.removePackageFromEvt = removePackageFromEvt;
+window.exportData = exportData;
+window.clearStorage = clearStorage;
+window.onSearch = onSearch;
+
+/* Initial render after load */
+(function(){
+  // set button listeners
+  document.getElementById('btnAdmin').addEventListener('click', toggleAdmin);
+  document.querySelectorAll('#mainNav a').forEach(a=>a.addEventListener('click', ()=>{ document.querySelectorAll('#mainNav a').forEach(x=>x.classList.remove('active')); a.classList.add('active'); }));
+  // load & render
+  loadData();
+  updateAdminUI();
+  renderAll();
+})();
+</script>
+</body>
+</html>
